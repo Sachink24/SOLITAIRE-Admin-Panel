@@ -952,6 +952,16 @@
     .ps-final { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; font-size: 10.5px; color: #a89b7a; cursor: pointer; }
     .ps-final input { accent-color: #c9a84c; margin-top: 2px; }
     .card-title .ps-link i { width: auto; height: auto; background: none; font-size: 10px; margin-left: 2px; }
+
+    .ps-stage.st-declined-by-customer { background: rgba(212,106,106,0.16); color: #f0a0a0; border-color: rgba(212,106,106,0.5); }
+    .ps-dot.bad { background: #d46a6a; color: #2a0f0f; border-color: #d46a6a; }
+    .ps-stepline.declined { border-color: rgba(212,106,106,0.55); background: rgba(212,106,106,0.1); color: #f5d4d4; }
+    .ps-stepline.declined .ic { background: #d46a6a; color: #2a0f0f; font-weight: 700; }
+    .ps-stepline.stopped { opacity: 0.35; }
+    .ps-stepline:has(.ps-decide-wrap) { flex-wrap: wrap; }
+    .ps-decide-wrap { display: flex; gap: 8px; width: 100%; }
+    .ps-decide-wrap .btn-sm { flex: 1; padding: 9px 10px; }
+    .btn-sm.danger { background: linear-gradient(135deg, #f0a0a0, #d46a6a); color: #2a0f0f; }
   </style>
 </head>
 <body>
@@ -1239,6 +1249,7 @@
             <button data-f="action">Needs action</button>
             <button data-f="disbursing">Disbursing</button>
             <button data-f="done">Disbursed</button>
+            <button data-f="declined">Declined</button>
           </div>
           <div id="psList"><div class="ps-empty">Loading…</div></div>
         </div>
@@ -2583,8 +2594,8 @@
         { key: 'docs', icon: '📑', label: 'Agreement & documentation done' },
         { key: 'disbursed', icon: '💸', label: 'Loan disbursed' }
       ];
-      const PS_STAGES = ['Sanctioned', 'Letter issued', 'Customer accepted', 'Documentation done', 'Disbursing', 'Disbursed'];
-      const PS_STAGE_COLORS = { 'Sanctioned': '#c9a84c', 'Letter issued': '#5b8fd6', 'Customer accepted': '#9b7bd1', 'Documentation done': '#4fb3bf', 'Disbursing': '#d98c5f', 'Disbursed': '#4fb286' };
+      const PS_STAGES = ['Sanctioned', 'Letter issued', 'Customer accepted', 'Documentation done', 'Disbursing', 'Disbursed', 'Declined by customer'];
+      const PS_STAGE_COLORS = { 'Sanctioned': '#c9a84c', 'Letter issued': '#5b8fd6', 'Customer accepted': '#9b7bd1', 'Documentation done': '#4fb3bf', 'Disbursing': '#d98c5f', 'Disbursed': '#4fb286', 'Declined by customer': '#d46a6a' };
       let psRows = [], psFilter = 'all', psSearchText = '', psOpenId = null;
       let psLiveStarted = false, psDirty = false, psTimer = null;
 
@@ -2627,15 +2638,17 @@
         const balance = amount ? Math.max(0, amount - total) : 0;
         const closed = !!ps.disbursementClosed;
         const full = rel.length > 0 && (closed || !amount || balance <= 1);
+        const declined = (ps.declined && typeof ps.declined === 'object') ? ps.declined : null;
         const done = { letter: !!ps.letter, accepted: !!ps.accepted, docs: !!ps.docs, disbursed: full };
         const doneCount = PS_STEPS.filter(function (st) { return done[st.key]; }).length;
         let stage = 'Sanctioned';
-        if (full) stage = 'Disbursed';
+        if (declined && !rel.length) stage = 'Declined by customer';
+        else if (full) stage = 'Disbursed';
         else if (rel.length) stage = 'Disbursing';
         else if (ps.docs) stage = 'Documentation done';
         else if (ps.accepted) stage = 'Customer accepted';
         else if (ps.letter) stage = 'Letter issued';
-        return { s: s, lead: lead, ps: ps, rel: rel, amount: amount, total: total, balance: balance, closed: closed, full: full,
+        return { s: s, lead: lead, ps: ps, rel: rel, amount: amount, total: total, balance: balance, closed: closed, full: full, declined: declined && !rel.length ? declined : null,
                  done: done, doneCount: doneCount, stage: stage, name: (lead.borrower && lead.borrower.name) || '—' };
       }
 
@@ -2678,7 +2691,7 @@
         const rows = psRows;
         const sanctionValue = sum(rows.map(function (r) { return r.amount; }));
         const disbursed = sum(rows.map(function (r) { return r.total; }));
-        const balance = sum(rows.filter(function (r) { return !r.closed; }).map(function (r) { return r.balance; }));
+        const balance = sum(rows.filter(function (r) { return !r.closed && !r.declined; }).map(function (r) { return r.balance; }));
         const fullCount = rows.filter(function (r) { return r.full; }).length;
         const now = new Date();
         let thisMonth = 0;
@@ -2715,13 +2728,14 @@
         // list
         const q = psSearchText.trim().toLowerCase();
         const list = rows.filter(function (r) {
-          if (psFilter === 'action' && r.full) return false;
+          if (psFilter === 'action' && (r.full || r.declined)) return false;
+          if (psFilter === 'declined' && !r.declined) return false;
           if (psFilter === 'disbursing' && r.stage !== 'Disbursing') return false;
           if (psFilter === 'done' && !r.full) return false;
           if (!q) return true;
           return (r.name + ' ' + (r.s.application_no || '') + ' ' + (r.s.banker || '') + ' ' + r.s.lead_id).toLowerCase().indexOf(q) !== -1;
         }).sort(function (a, b) {
-          return (a.full - b.full) || (a.doneCount - b.doneCount) || (new Date(a.s.sanction_date || a.s.created_at || 0) - new Date(b.s.sanction_date || b.s.created_at || 0));
+          return ((a.full || !!a.declined) - (b.full || !!b.declined)) || (a.doneCount - b.doneCount) || (new Date(a.s.sanction_date || a.s.created_at || 0) - new Date(b.s.sanction_date || b.s.created_at || 0));
         });
         const lEl = document.getElementById('psList');
         if (!lEl) return;
@@ -2734,7 +2748,8 @@
       function psLoanHtml(r) {
         const s = r.s, open = String(psOpenId) === String(s.lead_id);
         const dots = PS_STEPS.map(function (st, i) {
-          return '<span class="ps-dot ' + (r.done[st.key] ? 'on' : '') + '" title="' + st.label + '">' + (r.done[st.key] ? '✓' : (i + 1)) + '</span>' + (i < PS_STEPS.length - 1 ? '<span class="ps-line ' + (r.done[st.key] ? 'on' : '') + '"></span>' : '');
+          const bad = r.declined && st.key === 'accepted';
+          return '<span class="ps-dot ' + (r.done[st.key] ? 'on' : '') + (bad ? ' bad' : '') + '" title="' + st.label + '">' + (bad ? '✕' : r.done[st.key] ? '✓' : (i + 1)) + '</span>' + (i < PS_STEPS.length - 1 ? '<span class="ps-line ' + (r.done[st.key] ? 'on' : '') + '"></span>' : '');
         }).join('');
         const pct = r.amount ? Math.min(100, Math.round(r.total / r.amount * 100)) : 0;
         let html = '<div class="ps-loan' + (open ? ' open' : '') + '" data-lead="' + escapeHtml(s.lead_id) + '">' +
@@ -2758,9 +2773,18 @@
             let extra = '', btn = '';
             if (isDisb) extra = r.rel.length ? psShort(r.total) + (r.amount ? ' of ' + psShort(r.amount) : '') + ' · ' + r.rel.length + ' release' + (r.rel.length > 1 ? 's' : '') : '';
             else if (rec) extra = psDate(rec.date) + (rec.by ? ' · ' + escapeHtml(rec.by) : '');
-            if (!isDisb && !done && prevDone) btn = '<button class="btn-sm gold" data-act="step" data-key="' + st.key + '">Mark done</button>';
+            const isResp = st.key === 'accepted';
+            if (isResp && r.declined) {
+              return '<div class="ps-stepline declined"><span class="ic">✕</span><span class="tx">Customer declined the sanction<small>' + psDate(r.declined.date) + (r.declined.by ? ' · ' + escapeHtml(r.declined.by) : '') + (r.declined.reason ? ' · ' + escapeHtml(r.declined.reason) : '') + '</small></span><button class="btn-sm ghost" data-act="reopen">Reopen</button></div>';
+            }
+            if (isResp && !done && prevDone) {
+              return '<div class="ps-stepline next"><span class="ic">' + st.icon + '</span><span class="tx">Customer response<small>Waiting for the customer to accept or decline</small></span>' +
+                '<span class="ps-decide-wrap"><button class="btn-sm gold" data-act="accept">✅ Accepted</button><button class="btn-sm danger" data-act="decline">❌ Declined</button></span></div>';
+            }
+            const stopped = !!r.declined;
+            if (!isDisb && !isResp && !done && prevDone && !stopped) btn = '<button class="btn-sm gold" data-act="step" data-key="' + st.key + '">Mark done</button>';
             if (!isDisb && done && lastDoneIdx === i) btn = '<button class="btn-sm ghost" data-act="unstep" data-key="' + st.key + '">Undo</button>';
-            return '<div class="ps-stepline ' + (done ? 'done' : (prevDone ? 'next' : 'wait')) + '"><span class="ic">' + (done ? '✓' : st.icon) + '</span><span class="tx">' + st.label + (extra ? '<small>' + extra + '</small>' : '') + '</span>' + btn + '</div>';
+            return '<div class="ps-stepline ' + (done ? 'done' : (prevDone && !stopped ? 'next' : 'wait')) + (stopped && !done ? ' stopped' : '') + '"><span class="ic">' + (done ? '✓' : st.icon) + '</span><span class="tx">' + (isResp ? 'Customer accepted terms' : st.label) + (extra ? '<small>' + extra + '</small>' : '') + '</span>' + btn + '</div>';
           }).join('');
           if (r.rel.length) {
             html += '<div class="ps-subtitle">Releases</div>' + r.rel.map(function (x, i) {
@@ -2769,7 +2793,7 @@
                 (last ? '<button class="btn-sm ghost" data-act="unrelease">Remove</button>' : '') + '</div>';
             }).join('');
           }
-          if (ps.docs && !r.full) {
+          if (ps.docs && !r.full && !r.declined) {
             const t = new Date(); t.setMinutes(t.getMinutes() - t.getTimezoneOffset());
             const today = t.toISOString().slice(0, 10);
             html += '<div class="ps-form"><div class="ps-subtitle" style="margin:0 0 6px;">' + (r.rel.length ? 'Record next release' : 'Record disbursement') + (r.amount ? ' · balance ' + psShort(r.balance || r.amount) : '') + '</div>' +
@@ -2809,9 +2833,29 @@
           const leadId = Number(card.dataset.lead);
           const act = btn.dataset.act, key = btn.dataset.key;
           const row = psRows.filter(function (r) { return Number(r.s.lead_id) === leadId; })[0];
-          if (act === 'step') {
+          if (act === 'accept' || act === 'decline' || act === 'reopen') {
+            let reason = '';
+            if (act === 'decline') { const rr = prompt('The customer is declining the sanction. Reason (optional):', ''); if (rr === null) return; reason = String(rr).trim(); }
+            if (act === 'reopen' && !confirm('Reopen this case? It will go back to waiting for the customer\'s response.')) return;
+            const label = act === 'accept' ? 'Customer accepted the sanction (moved to documentation)' : act === 'decline' ? 'Customer declined the sanction (case stopped)' : 'Sanction reopened';
+            psMutate(leadId, label, function (ps) {
+              if (act === 'accept') {
+                if (!ps.letter) { toast('⚠️ Issue the sanction letter first'); return false; }
+                if (ps.declined) { toast('⚠️ The customer declined — reopen it first'); return false; }
+                ps.accepted = { date: new Date().toISOString(), by: psWho() };
+              } else if (act === 'decline') {
+                if (!ps.letter) { toast('⚠️ Issue the sanction letter first'); return false; }
+                if (ps.accepted) { toast('⚠️ Already accepted — undo the acceptance first'); return false; }
+                ps.declined = { date: new Date().toISOString(), by: psWho(), reason: reason };
+              } else {
+                if (!ps.declined) return false;
+                delete ps.declined;
+              }
+            });
+          } else if (act === 'step') {
             const idx = PS_STEPS.findIndex(function (x) { return x.key === key; });
             psMutate(leadId, PS_STEPS[idx].label, function (ps) {
+              if (ps.declined) { toast('⚠️ The customer declined — reopen it first'); return false; }
               if (idx > 0 && !ps[PS_STEPS[idx - 1].key]) { toast('⚠️ Complete the earlier step first'); return false; }
               ps[key] = { date: new Date().toISOString(), by: psWho() };
             });
@@ -2834,6 +2878,7 @@
             if (row && row.amount && row.total + amount > row.amount + 1 &&
                 !confirm('Total released would be ' + fmtINR(row.total + amount) + ', more than the sanctioned ' + fmtINR(row.amount) + '. Continue?')) return;
             psMutate(leadId, 'Released ' + fmtINR(amount), function (ps) {
+              if (ps.declined) { toast('⚠️ The customer declined — no release can be recorded'); return false; }
               if (!ps.docs) { toast('⚠️ Complete the documentation step first'); return false; }
               const rel = psReleases(ps).slice();
               rel.push({ date: when.toISOString(), amount: amount, by: psWho() });
