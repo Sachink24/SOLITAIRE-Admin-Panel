@@ -210,6 +210,48 @@ const SFM = (function () {
   }
 
   /* ---------------------------------------------------------------------
+     DISBURSEMENT — read from leads.post_sanction, the same data the Associate
+     app and the Admin Panel write. Every lookup fetches it fresh, so these
+     documents always show the latest releases.
+     --------------------------------------------------------------------- */
+  function disbursementInfo(lead, sanction) {
+    const ps = (lead && lead.post_sanction) || {};
+    let rel = Array.isArray(ps.disbursements) ? ps.disbursements.slice() : [];
+    if (!rel.length && ps.disbursed && ps.disbursed.amount) rel = [ps.disbursed];
+    const amount = Number((sanction && sanction.sanction_amount) || (lead && lead.credit_loan_amount) || 0) || 0;
+    const total = rel.reduce(function (a, r) { return a + (Number(r.amount) || 0); }, 0);
+    const balance = amount ? Math.max(0, amount - total) : 0;
+    const closed = !!ps.disbursementClosed;
+    const full = rel.length > 0 && (closed || !amount || balance <= 1);
+    // the customer declined the sanction letter: the case is stopped
+    const declined = (ps.declined && typeof ps.declined === "object" && !rel.length) ? ps.declined : null;
+    let status = "Sanctioned";
+    if (declined) status = "Sanction declined by customer";
+    else if (full) status = balance > 1 ? "Part disbursed (file closed)" : "Fully disbursed";
+    else if (rel.length) status = "Disbursing";
+    else if (ps.docs) status = "Documentation complete - disbursement awaited";
+    else if (ps.accepted) status = "Sanction accepted";
+    else if (ps.letter) status = "Sanction letter issued";
+    return { releases: rel, total: total, balance: balance, amount: amount, closed: closed, full: full, declined: declined, status: status };
+  }
+  // A "Disbursement Status" section that can be placed inside a letter. Empty when nothing was released yet.
+  function disbursementSectionHTML(info) {
+    if (!info || !info.releases.length) return "";
+    const cell = "padding:5px 8px;border-bottom:1px solid #E6DFC8;font-size:12px;";
+    const rows = info.releases.map(function (r, i) {
+      return "<tr><td style=\"" + cell + "\">" + (i + 1) + "</td><td style=\"" + cell + "\">" + esc(fmtDMY(r.date)) + "</td>" +
+        "<td style=\"" + cell + "text-align:right;\">" + esc(formatINR(r.amount)) + "</td></tr>";
+    }).join("");
+    return "<div style=\"margin-top:14px;font-family:Cambria, Georgia, serif;font-weight:bold;color:#C9A227;font-size:15px;margin-bottom:4px;\">Disbursement Status</div>" +
+      "<table style=\"width:100%;border-collapse:collapse;font-family:Calibri, Arial, sans-serif;\">" +
+      "<tr><th style=\"" + cell + "text-align:left;background:#F6F0DA;\">Release</th><th style=\"" + cell + "text-align:left;background:#F6F0DA;\">Date</th><th style=\"" + cell + "text-align:right;background:#F6F0DA;\">Amount</th></tr>" +
+      rows +
+      "<tr><td colspan=\"2\" style=\"" + cell + "font-weight:bold;\">Total disbursed</td><td style=\"" + cell + "text-align:right;font-weight:bold;\">" + esc(formatINR(info.total)) + "</td></tr>" +
+      (info.amount ? "<tr><td colspan=\"2\" style=\"" + cell + "\">Balance to be disbursed</td><td style=\"" + cell + "text-align:right;\">" + esc(info.closed && info.balance > 1 ? "Nil (file closed)" : formatINR(info.balance)) + "</td></tr>" : "") +
+      "</table>";
+  }
+
+  /* ---------------------------------------------------------------------
      RELIABLE FILE SAVING — used for every PDF downloaded from the invoice,
      quotation and report pages. Works in desktop browsers, on phones (share
      sheet) and inside an Android app wrapper (WebView), where a plain blob
@@ -705,5 +747,6 @@ const SFM = (function () {
     todayDMY, fmtDMY, borrowerAddress, collateralAddress, pick, dv, fieldRows, verifyChecklistRows,
     exportHTMLToPDF, exportHTMLToPDFPaged, letterheadOpen, letterheadClose, letterheadHeader, letterheadFooter, row,
     sendDocumentToClient, describeSendResults,
+    disbursementInfo, disbursementSectionHTML,
   };
 })();
