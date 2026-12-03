@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Revenue & Payouts | Solitaire Finz Mart</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Cormorant+Garamond:wght@500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+:root{--bg:#0b0b0d;--card:#151518;--line:#2a2a30;--gold:#d4af37;--txt:#ece8dc;--mut:#8d8a80;--warn:#e0a030;--bad:#d9534f}
+*{box-sizing:border-box}
+body{margin:0 auto;background:var(--bg);color:var(--txt);font:14px/1.45 system-ui,sans-serif;padding:12px;max-width:1100px}
+h1{font:700 20px Cinzel,serif;color:var(--gold);margin:6px 0}
+h2{font:600 18px 'Cormorant Garamond',serif;color:var(--gold);margin:18px 0 8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin:6px 0}
+.k{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
+.v{font:600 21px 'Cormorant Garamond',serif;color:var(--gold)}
+input,select,textarea,button{background:#0f0f12;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;width:100%}
+button{cursor:pointer;border-color:var(--gold);color:var(--gold);width:auto}
+button.sm{padding:3px 8px;font-size:12px}
+label{display:block;font-size:11px;color:var(--mut);margin:8px 0 2px;text-transform:uppercase}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:820px}
+th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:11px;color:var(--mut);text-transform:uppercase}
+.mut{color:var(--mut);font-size:12px}.warn{color:var(--warn);font-size:12px}
+.row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+dialog{background:var(--card);color:var(--txt);border:1px solid var(--gold);border-radius:12px;width:min(94vw,520px);max-height:90vh;overflow:auto}
+dialog::backdrop{background:#000a}
+#login{max-width:340px;margin:60px auto;text-align:center}
+#login input{margin:6px 0}
+</style>
+</head>
+<body>
+<div style="display:flex;gap:10px;flex-wrap:wrap;font:12px system-ui,sans-serif;padding:4px 0 8px"><a href="index.html" style="color:#d4af37;text-decoration:none">&#8962; AI Sales menu</a></div>
+<div id="login" style="display:none">
+  <h1>Revenue & Payouts</h1>
+  <input id="em" type="email" placeholder="Email" autocomplete="username">
+  <input id="pw" type="password" placeholder="Password" autocomplete="current-password">
+  <button onclick="signIn()">Sign in</button>
+  <div class="warn" id="lmsg"></div>
+</div>
+
+<div id="app" style="display:none">
+  <h1>Revenue & Payouts</h1>
+  <div class="mut">Owner only. Expected commission is calculated only from rates you enter below. Nothing is assumed.</div>
+  <div class="warn" id="status"></div>
+  <div class="grid" id="kpis"></div>
+
+  <h2>Pipeline forecast (estimate)</h2>
+  <div class="card" id="fc"></div>
+
+  <h2>Commission rates</h2>
+  <div class="card">
+    <button class="sm" onclick="openRate()">+ Add rate</button>
+    <div id="rates"></div>
+  </div>
+
+  <h2>Disbursements, commission and payouts</h2>
+  <div class="card wrap"><table>
+    <thead><tr><th>Case</th><th>Lender</th><th>Disbursed</th><th>Rate</th><th>Expected</th><th>Commission</th><th>BA payout</th><th></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+</div>
+
+<dialog id="rdlg">
+  <h2 style="margin-top:0">Commission rate</h2>
+  <label>Lender (as written in sanctions)</label><input id="r_lender" list="bl">
+  <datalist id="bl"></datalist>
+  <div class="g">
+    <div><label>Loan type (blank = all)</label><input id="r_type" placeholder="e.g. Home Loan"></div>
+    <div><label>Commission % of disbursed</label><input id="r_pct" type="number" step="0.01"></div>
+    <div><label>BA share % of commission</label><input id="r_share" type="number" step="0.1"></div>
+    <div><label>Effective from</label><input id="r_from" type="date"></div>
+  </div>
+  <label>Source (who confirmed this rate)</label><input id="r_src">
+  <div class="warn" id="rmsg"></div>
+  <div style="display:flex;gap:8px;margin-top:10px"><button onclick="saveRate()">Save</button><button onclick="rdlg.close()">Cancel</button></div>
+</dialog>
+
+<dialog id="edlg">
+  <h2 style="margin-top:0" id="et">Entry</h2>
+  <div class="g">
+    <div><label>Commission status</label><select id="e_cs"><option value="expected">Expected</option><option value="invoiced">Invoiced to lender</option><option value="received">Received</option><option value="not_payable">Not payable</option></select></div>
+    <div><label>Received amount</label><input id="e_ra" type="number"></div>
+    <div><label>Received date</label><input id="e_rd" type="date"></div>
+    <div><label>Lender reference</label><input id="e_ref"></div>
+    <div><label>BA share %</label><input id="e_sh" type="number" step="0.1"></div>
+    <div><label>BA payout status</label><select id="e_ps"><option value="pending">Pending</option><option value="approved">Approved</option><option value="paid">Paid</option></select></div>
+    <div><label>BA payout date</label><input id="e_pd" type="date"></div>
+  </div>
+  <label>Notes</label><textarea id="e_n" rows="2"></textarea>
+  <div class="warn" id="emsg"></div>
+  <div style="display:flex;gap:8px;margin-top:10px"><button onclick="saveEntry()">Save</button><button onclick="edlg.close()">Cancel</button></div>
+</dialog>
+
+<script>
+const sb=supabase.createClient('https://nbpvamrwzqrgoiwpadwc.supabase.co','sb_publishable_GrJ_9z_y903WFMGjoAg82Q_cG3N2_Jx');
+const $=id=>document.getElementById(id),rdlg=$('rdlg'),edlg=$('edlg');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const inr=n=>'₹'+Math.round(Number(n||0)).toLocaleString('en-IN');
+const num=v=>v===''||v==null?null:Number(v);
+let E=[],R=[],N={},rateEdit=null,entEdit=null;
+
+async function init(){
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session){$('login').style.display='block';return}
+  $('login').style.display='none';$('app').style.display='block';load();
+}
+async function signIn(){
+  const {error}=await sb.auth.signInWithPassword({email:$('em').value.trim(),password:$('pw').value});
+  if(error){$('lmsg').textContent=error.message;return}
+  init();
+}
+function rateFor(lender,type,date){
+  const L=String(lender||'').trim().toUpperCase();
+  return R.filter(r=>r.active&&r.lender.trim().toUpperCase()===L&&(!r.loan_type||r.loan_type===type)&&r.effective_from<=(date||new Date().toISOString().slice(0,10)))
+    .sort((a,b)=>(!!b.loan_type-!!a.loan_type)||b.effective_from.localeCompare(a.effective_from))[0];
+}
+async function load(){
+  $('status').textContent='Loading…';
+  const sy=await sb.rpc('sync_commission_entries');
+  if(sy.error){$('status').textContent='Owner access required: '+sy.error.message;return}
+  const [e,r,inv,sn,ld]=await Promise.all([
+    sb.from('commission_entries').select('*').order('disbursed_at',{ascending:false}),
+    sb.from('commission_rates').select('*').order('lender'),
+    sb.from('invoice_summary').select('total_amount,paid_amount,balance_due,status'),
+    sb.from('sanctions').select('lead_id,sanction_amount,banker'),
+    sb.from('lead_disbursements').select('lead_id,amount')
+  ]);
+  const err=[e,r,inv,sn,ld].find(x=>x.error);
+  if(err){$('status').textContent='Error: '+err.error.message;return}
+  E=e.data;R=r.data;$('status').textContent='';
+  const ids=[...new Set([...E.map(x=>x.lead_id),...(sn.data||[]).map(x=>x.lead_id)])];
+  const ln=await sb.from('leads').select('id,borrower,loan_type,post_sanction').in('id',ids.length?ids:[0]);
+  N={};(ln.data||[]).forEach(l=>N[l.id]=l);
+  $('bl').innerHTML=[...new Set((sn.data||[]).map(x=>x.banker).filter(Boolean))].map(b=>`<option value="${esc(b)}">`).join('');
+  render(inv.data||[],sn.data||[],ld.data||[]);
+}
+function render(inv,sanc,disb){
+  const live=E.filter(x=>x.commission_status!=='not_payable');
+  const sum=(a,f)=>a.reduce((s,x)=>s+(Number(f(x))||0),0);
+  const totDisb=sum(E,x=>x.disbursed_amount),expC=sum(live,x=>x.expected_commission),recC=sum(E.filter(x=>x.commission_status==='received'),x=>x.received_amount??x.expected_commission);
+  const pendC=sum(live.filter(x=>x.commission_status!=='received'),x=>x.expected_commission);
+  const baPend=sum(E.filter(x=>x.payout_status!=='paid'),x=>x.ba_payout_amount),baPaid=sum(E.filter(x=>x.payout_status==='paid'),x=>x.ba_payout_amount);
+  const net=expC-sum(live,x=>x.ba_payout_amount);
+  const noRate=E.filter(x=>x.rate_pct==null).length;
+  const fee=sum(inv,x=>x.total_amount),feePaid=sum(inv,x=>x.paid_amount),feeDue=sum(inv,x=>x.balance_due);
+  const k=[['Total disbursed',inr(totDisb)],['Expected commission',inr(expC)],['Commission received',inr(recC)],['Commission pending',inr(pendC)],['BA payouts pending',inr(baPend)],['BA payouts paid',inr(baPaid)],['Net after BA payouts',inr(net)],['Fee invoices total',inr(fee)],['Fees collected',inr(feePaid)],['Fees due',inr(feeDue)]];
+  $('kpis').innerHTML=k.map(([a,b])=>`<div class="card"><div class="k">${a}</div><div class="v">${b}</div></div>`).join('')+(noRate?`<div class="card warn" style="grid-column:1/-1">${noRate} disbursement(s) have no matching commission rate, so their commission is not counted. Add the rate below.</div>`:'');
+
+  // forecast: sanctioned but not fully disbursed
+  const dsum={};disb.forEach(d=>dsum[d.lead_id]=(dsum[d.lead_id]||0)+(Number(d.amount)||0));
+  let fcAmt=0,fcN=0,fcNo=0,fcPend=0;
+  sanc.forEach(s=>{
+    const l=N[s.lead_id],ps=l?.post_sanction||{};
+    if(!l||ps.declined||ps.disbursementClosed===true)return;
+    const rem=(Number(s.sanction_amount)||0)-(dsum[s.lead_id]||0);
+    if(rem<=0)return;
+    fcN++;fcPend+=rem;
+    const rt=rateFor(s.banker,l.loan_type);
+    if(rt)fcAmt+=rem*rt.commission_pct/100;else fcNo++;
+  });
+  $('fc').innerHTML=fcN?`<b>${inr(fcAmt)}</b> estimated commission on <b>${inr(fcPend)}</b> still to disburse across ${fcN} sanctioned case(s).${fcNo?`<div class="warn">${fcNo} case(s) excluded: no rate entered for that lender.</div>`:''}<div class="mut">Estimate only. Depends on actual disbursement and the lender's payout terms.</div>`:'<span class="mut">No sanctioned cases waiting for disbursement.</span>';
+
+  $('rates').innerHTML=R.length?R.map(r=>`<div class="row"><div><b>${esc(r.lender)}</b> · ${esc(r.loan_type||'all loan types')} · ${r.commission_pct}%${r.ba_share_pct!=null?' · BA '+r.ba_share_pct+'%':''}${r.active?'':' (inactive)'}<br><span class="mut">from ${esc(r.effective_from)}${r.source_note?' · '+esc(r.source_note):''}</span></div><div style="white-space:nowrap"><button class="sm" onclick="openRate('${r.id}')">Edit</button> <button class="sm" onclick="delRate('${r.id}')">Delete</button></div></div>`).join(''):'<div class="mut" style="margin-top:6px">No rates entered yet.</div>';
+
+  $('rows').innerHTML=E.map(x=>{
+    const l=N[x.lead_id];
+    return `<tr><td><b>${esc(l?.borrower?.name||'#'+x.lead_id)}</b><br><span class="mut">Ref ${x.lead_id} · release ${x.release_no}</span></td><td>${esc(x.lender||'?')}</td><td>${inr(x.disbursed_amount)}</td><td>${x.rate_pct!=null?x.rate_pct+'%':'<span class="warn">no rate</span>'}</td><td>${x.expected_commission!=null?inr(x.expected_commission):'—'}</td><td>${esc(x.commission_status)}${x.received_amount?'<br><span class="mut">'+inr(x.received_amount)+'</span>':''}</td><td>${x.ba_payout_amount!=null?inr(x.ba_payout_amount):'—'}<br><span class="mut">${esc(x.payout_status)}${x.ba_email?' · '+esc(x.ba_email):''}</span></td><td><button class="sm" onclick="openEntry('${x.id}')">Edit</button></td></tr>`}).join('')||'<tr><td colspan="8" class="mut">No disbursements yet.</td></tr>';
+}
+function openRate(id){
+  rateEdit=id||null;const r=R.find(x=>x.id===id)||{};
+  $('r_lender').value=r.lender||'';$('r_type').value=r.loan_type||'';$('r_pct').value=r.commission_pct??'';$('r_share').value=r.ba_share_pct??'';
+  $('r_from').value=r.effective_from||new Date().toISOString().slice(0,10);$('r_src').value=r.source_note||'';$('rmsg').textContent='';rdlg.showModal();
+}
+async function saveRate(){
+  const o={lender:$('r_lender').value.trim(),loan_type:$('r_type').value.trim()||null,commission_pct:num($('r_pct').value),ba_share_pct:num($('r_share').value),effective_from:$('r_from').value,source_note:$('r_src').value.trim()||null};
+  if(!o.lender||o.commission_pct==null){$('rmsg').textContent='Lender and commission % are required.';return}
+  const {error}=await(rateEdit?sb.from('commission_rates').update(o).eq('id',rateEdit):sb.from('commission_rates').insert(o));
+  if(error){$('rmsg').textContent=error.message;return}
+  rdlg.close();load();
+}
+async function delRate(id){if(!confirm('Delete this rate? Existing entries keep their calculated amounts.'))return;await sb.from('commission_rates').delete().eq('id',id);load()}
+function openEntry(id){
+  entEdit=E.find(x=>x.id===id);const x=entEdit;
+  $('et').textContent='Entry: Ref '+x.lead_id+' · release '+x.release_no;
+  $('e_cs').value=x.commission_status;$('e_ra').value=x.received_amount??'';$('e_rd').value=x.received_date||'';$('e_ref').value=x.lender_ref||'';
+  $('e_sh').value=x.ba_share_pct??'';$('e_ps').value=x.payout_status;$('e_pd').value=x.payout_date||'';$('e_n').value=x.notes||'';$('emsg').textContent='';edlg.showModal();
+}
+async function saveEntry(){
+  const x=entEdit,sh=num($('e_sh').value),base=$('e_cs').value==='received'&&num($('e_ra').value)!=null?num($('e_ra').value):x.expected_commission;
+  const o={commission_status:$('e_cs').value,received_amount:num($('e_ra').value),received_date:$('e_rd').value||null,lender_ref:$('e_ref').value.trim()||null,
+    ba_share_pct:sh,ba_payout_amount:base!=null&&sh!=null?Math.round(base*sh/100):x.ba_payout_amount,payout_status:$('e_ps').value,payout_date:$('e_pd').value||null,notes:$('e_n').value.trim()||null,updated_at:new Date().toISOString()};
+  if(o.payout_status==='paid'&&!o.payout_date){$('emsg').textContent='Enter the payout date for a paid payout.';return}
+  const {error}=await sb.from('commission_entries').update(o).eq('id',x.id);
+  if(error){$('emsg').textContent=error.message;return}
+  edlg.close();load();
+}
+init();
+</script>
+</body>
+</html>
