@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Sales CRM | Solitaire Finz Mart</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Cormorant+Garamond:wght@500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+:root{--bg:#0b0b0d;--card:#151518;--line:#2a2a30;--gold:#d4af37;--txt:#ece8dc;--mut:#8d8a80;--ok:#4caf7d;--warn:#e0a030;--bad:#d9534f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.45 system-ui,sans-serif;padding:12px;max-width:1200px;margin:auto}
+h1{font:700 20px Cinzel,serif;color:var(--gold);margin:6px 0}
+h2{font:600 18px 'Cormorant Garamond',serif;color:var(--gold);margin:18px 0 8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}
+.k{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
+.v{font:600 22px 'Cormorant Garamond',serif;color:var(--gold)}
+.bar{height:18px;background:var(--gold);border-radius:4px;min-width:2px}
+.frow{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:12px}
+.frow .n{width:110px;color:var(--mut)}
+input,select,textarea,button{background:#0f0f12;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit}
+button{cursor:pointer;border-color:var(--gold);color:var(--gold)}
+button.sm{padding:3px 8px;font-size:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.row>*{flex:1;min-width:120px}
+.wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:720px}
+th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:11px;color:var(--mut);text-transform:uppercase}
+.b{padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
+.HOT{background:#4a1a1a;color:#ff8d88}.WARM{background:#4a3a14;color:#f0c060}.COLD{background:#1c2c40;color:#8fb8e8}
+.dup{color:var(--warn);font-size:11px}
+.fu{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.over{color:var(--bad)}
+dialog{background:var(--card);color:var(--txt);border:1px solid var(--gold);border-radius:12px;width:min(92vw,380px)}
+dialog::backdrop{background:#000a}
+#login{max-width:340px;margin:60px auto;text-align:center}
+#login input{width:100%;margin:6px 0}
+.msg{color:var(--warn);font-size:12px;min-height:16px}
+</style>
+</head>
+<body>
+<div style="display:flex;gap:10px;flex-wrap:wrap;font:12px system-ui,sans-serif;padding:4px 0 8px"><a href="index.html" style="color:#d4af37;text-decoration:none">&#8962; AI Sales menu</a></div>
+<div id="login" style="display:none">
+  <h1>Solitaire AI Sales</h1>
+  <input id="em" type="email" placeholder="Email" autocomplete="username">
+  <input id="pw" type="password" placeholder="Password" autocomplete="current-password">
+  <button onclick="signIn()" style="width:100%">Sign in</button>
+  <div class="msg" id="lmsg"></div>
+</div>
+
+<div id="app" style="display:none">
+  <h1>AI Sales CRM</h1>
+  <div class="msg" id="status"></div>
+  <div class="grid" id="kpis"></div>
+
+  <h2>Funnel</h2>
+  <div class="card" id="funnel"></div>
+
+  <h2>Today's follow-up plan</h2>
+  <div class="card" id="plan"></div>
+
+  <h2>AI actions awaiting approval</h2>
+  <div class="card">
+    <button class="sm" onclick="scan()">Run AI follow-up scan</button>
+    <div class="msg" id="scanmsg"></div>
+    <div id="acts"></div>
+  </div>
+
+  <h2>Leads</h2>
+  <div class="row">
+    <input id="q" placeholder="Search name / phone" oninput="render()">
+    <select id="ftemp" onchange="render()"><option value="">All scores</option><option>HOT</option><option>WARM</option><option>COLD</option></select>
+    <select id="fprod" onchange="render()"><option value="">All products</option></select>
+    <select id="fstage" onchange="render()"><option value="">All stages</option></select>
+  </div>
+  <div class="wrap"><table>
+    <thead><tr><th>Lead</th><th>Product</th><th>Amount</th><th>Stage</th><th>Score</th><th>Next action</th><th>Owner</th><th></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+</div>
+
+<dialog id="cdlg" style="width:min(94vw,520px);max-height:88vh;overflow:auto">
+  <h2 style="margin-top:0" id="ctitle">Calls</h2>
+  <div id="cbody"></div>
+  <div class="row"><button onclick="cdlg.close()">Close</button></div>
+</dialog>
+
+<dialog id="ddlg" style="width:min(94vw,600px);max-height:88vh;overflow:auto">
+  <h2 style="margin-top:0" id="dtitle2">Documents</h2>
+  <div id="dbody"></div>
+  <div class="row"><button onclick="ddlg.close()">Close</button></div>
+</dialog>
+
+<dialog id="mdlg" style="width:min(94vw,560px);max-height:88vh;overflow:auto">
+  <h2 style="margin-top:0" id="mtitle">Lender match</h2>
+  <div id="mbody"></div>
+  <div class="row"><button onclick="mdlg.close()">Close</button></div>
+</dialog>
+
+<dialog id="dlg">
+  <h2 style="margin-top:0" id="dtitle">Add follow-up</h2>
+  <div class="row"><input id="dwhen" type="datetime-local"></div>
+  <div class="row"><select id="dch"><option value="call">Call</option><option value="whatsapp">WhatsApp</option><option value="sms">SMS</option><option value="email">Email</option><option value="meeting">Meeting</option></select></div>
+  <div class="row"><textarea id="dnote" rows="2" placeholder="Note / next action"></textarea></div>
+  <div class="msg" id="dmsg"></div>
+  <div class="row"><button onclick="saveFu()">Save</button><button onclick="dlg.close()">Cancel</button></div>
+</dialog>
+
+<script>
+const SB_URL='https://nbpvamrwzqrgoiwpadwc.supabase.co';
+const SB_KEY='sb_publishable_GrJ_9z_y903WFMGjoAg82Q_cG3N2_Jx';
+const sb=supabase.createClient(SB_URL,SB_KEY);
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>{const n=parseFloat(String(v??'').replace(/[^\d.]/g,''));return isNaN(n)?0:n};
+const phoneKey=p=>String(p||'').replace(/\D/g,'').slice(-10);
+const inr=n=>'₹'+Number(n||0).toLocaleString('en-IN');
+let D={leads:[],scores:{},docs:new Set(),fus:[],consent:{},disb:[]},curLead=null;
+
+async function init(){
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session){$('login').style.display='block';return}
+  $('login').style.display='none';$('app').style.display='block';
+  await load();
+}
+async function signIn(){
+  const {error}=await sb.auth.signInWithPassword({email:$('em').value.trim(),password:$('pw').value});
+  if(error){$('lmsg').textContent=error.message;return}
+  init();
+}
+async function load(){
+  $('status').textContent='Loading…';
+  const ar=await sb.from('ai_followup_actions').select('*').in('status',['pending','failed']).order('created_at',{ascending:false});
+  D.acts=ar.data||[];
+  const [l,s,d,f,c,x]=await Promise.all([
+    sb.from('leads').select('id,borrower,loan_type,loan_amount,stage,status,assigned_ba,lead_source,created_at,kyc_status,expected_closure_date,next_action,next_action_due,lost_reason,last_contacted_at').order('created_at',{ascending:false}),
+    sb.from('ai_lead_scores').select('lead_id,score,temperature,suggested_next_action'),
+    sb.from('lead_documents').select('lead_id'),
+    sb.from('lead_followups').select('*').order('due_at'),
+    sb.from('lead_consent').select('lead_id,channel,consented,opted_out_at'),
+    sb.from('lead_disbursements').select('lead_id,amount')
+  ]);
+  const err=[l,s,d,f,c,x].find(r=>r.error);
+  if(err){$('status').textContent='Error: '+err.error.message;return}
+  D.leads=l.data||[];
+  D.scores={};(s.data||[]).forEach(r=>D.scores[r.lead_id]=r);
+  D.docs=new Set((d.data||[]).map(r=>r.lead_id));
+  D.fus=f.data||[];
+  D.consent={};(c.data||[]).forEach(r=>D.consent[r.lead_id+'|'+r.channel]=r);
+  D.disb=x.data||[];
+  $('status').textContent='';
+  const prods=[...new Set(D.leads.map(r=>r.loan_type).filter(Boolean))];
+  const stages=[...new Set(D.leads.map(r=>r.stage).filter(Boolean))];
+  $('fprod').innerHTML='<option value="">All products</option>'+prods.map(p=>`<option>${esc(p)}</option>`).join('');
+  $('fstage').innerHTML='<option value="">All stages</option>'+stages.map(p=>`<option>${esc(p)}</option>`).join('');
+  render();
+}
+// AI score if present, else rules-based fallback
+function scoreOf(l){
+  const ai=D.scores[l.id];
+  if(ai&&ai.score!=null)return{score:ai.score,temp:(ai.temperature||'WARM').toUpperCase(),src:'AI'};
+  const b=l.borrower||{};let s=0;
+  const inc=num(b.income),cb=num(b.cibilScore);
+  if(inc>=25000)s+=20;if(inc>=50000)s+=10;
+  if(cb>=750)s+=25;else if(cb>=700)s+=15;
+  if(l.loan_amount>0)s+=10;
+  if(String(l.kyc_status||'').toLowerCase().match(/verif|complete/))s+=10;
+  if(D.docs.has(l.id))s+=15;
+  if(l.last_contacted_at)s+=10;
+  if(Date.now()-new Date(l.created_at)<7*864e5)s+=10;
+  s=Math.min(100,s);
+  return{score:s,temp:s>=70?'HOT':s>=40?'WARM':'COLD',src:'Rules'};
+}
+function isLost(l){return !!l.lost_reason||/lost|reject/i.test(l.status||'')}
+function render(){
+  const L=D.leads,today=new Date().toDateString();
+  const sanc=L.filter(l=>/sanction/i.test(l.stage||''));
+  const disbIds=new Set(D.disb.map(r=>r.lead_id));
+  const disbAmt=D.disb.reduce((a,r)=>a+num(r.amount),0);
+  const pend=D.fus.filter(f=>f.status==='pending');
+  const k=[
+    ['Total leads',L.length],
+    ['New today',L.filter(l=>new Date(l.created_at).toDateString()===today).length],
+    ['Contacted',L.filter(l=>l.last_contacted_at).length],
+    ['Qualified (score ≥ 40)',L.filter(l=>scoreOf(l).score>=40).length],
+    ['Docs pending',L.filter(l=>!D.docs.has(l.id)&&!isLost(l)).length],
+    ['Sanctioned',sanc.length],
+    ['Disbursed cases',disbIds.size],
+    ['Disbursed amount',inr(disbAmt)],
+    ['Pending follow-ups',pend.length],
+    ['Lost leads',L.filter(isLost).length],
+    ['Conversion %',(L.length?(disbIds.size/L.length*100).toFixed(1):0)+'%']
+  ];
+  $('kpis').innerHTML=k.map(([a,b])=>`<div class="card"><div class="k">${a}</div><div class="v">${b}</div></div>`).join('');
+
+  const fs=[['Leads',L.length],['Contacted',k[2][1]],['Qualified',k[3][1]],['Docs uploaded',L.filter(l=>D.docs.has(l.id)).length],
+    ['Sanctioned',sanc.length],['Disbursed',disbIds.size]];
+  const mx=Math.max(1,...fs.map(f=>f[1]));
+  $('funnel').innerHTML=fs.map(([n,v])=>`<div class="frow"><span class="n">${n}</span><div class="bar" style="width:${v/mx*100}%"></div><b>${v}</b></div>`).join('');
+
+  // follow-up plan: due today or overdue
+  const end=new Date();end.setHours(23,59,59,999);
+  const due=pend.filter(f=>new Date(f.due_at)<=end);
+  const name=id=>{const l=L.find(x=>x.id===id);return l?(l.borrower?.name||'Lead #'+id):'#'+id};
+  $('plan').innerHTML=due.length?due.map(f=>{
+    const over=new Date(f.due_at)<new Date();
+    return `<div class="fu"><div><b>${esc(name(f.lead_id))}</b> · ${esc(f.channel)}<br><span class="${over?'over':''}">${new Date(f.due_at).toLocaleString('en-IN')}${over?' (overdue)':''}</span><br><span style="color:var(--mut)">${esc(f.note||'')}</span></div><button class="sm" onclick="doneFu('${f.id}',${f.lead_id})">Done</button></div>`}).join(''):'<span style="color:var(--mut)">Nothing due today.</span>';
+
+  $('acts').innerHTML=(D.acts||[]).length?D.acts.map(a=>`<div class="fu"><div><b>${esc(name(a.lead_id))}</b> · ${esc(a.kind.replace('_',' '))}${a.requires_template?' · <span class="dup">needs approved template (24h window closed)</span>':''}<br><span style="color:var(--mut)">${esc(a.draft_message)}</span>${a.status==='failed'?`<br><span class="over">Failed: ${esc(a.send_error||'')}</span>`:''}</div><div><button class="sm" onclick="decide('${a.id}','approved')">${a.status==='failed'?'Retry send':'Approve &amp; send'}</button> <button class="sm" onclick="decide('${a.id}','rejected')">Reject</button></div></div>`).join(''):'<span style="color:var(--mut)">No pending AI actions.</span>';
+
+  // leads table
+  const dupCount={};L.forEach(l=>{const p=phoneKey(l.borrower?.phone);if(p)dupCount[p]=(dupCount[p]||0)+1});
+  const q=$('q').value.toLowerCase(),ft=$('ftemp').value,fp=$('fprod').value,fg=$('fstage').value;
+  const rows=L.map(l=>({l,s:scoreOf(l)})).filter(({l,s})=>{
+    const b=l.borrower||{};
+    if(q&&!(String(b.name||'').toLowerCase().includes(q)||String(b.phone||'').includes(q)))return false;
+    if(ft&&s.temp!==ft)return false;if(fp&&l.loan_type!==fp)return false;if(fg&&l.stage!==fg)return false;return true;
+  }).sort((a,b)=>b.s.score-a.s.score);
+  $('rows').innerHTML=rows.map(({l,s})=>{
+    const b=l.borrower||{},p=phoneKey(b.phone);
+    const na=l.next_action||D.scores[l.id]?.suggested_next_action||'—';
+    return `<tr><td><b>${esc(b.name||'#'+l.id)}</b><br><span style="color:var(--mut)">${esc(b.phone||'')}</span>${p&&dupCount[p]>1?'<br><span class="dup">Possible duplicate</span>':''}</td>
+    <td>${esc(l.loan_type||'')}</td><td>${l.loan_amount?inr(l.loan_amount):'—'}</td><td>${esc(l.stage||'')}</td>
+    <td><span class="b ${s.temp}">${s.temp} ${s.score}</span><br><span style="color:var(--mut);font-size:10px">${s.src}</span></td>
+    <td>${esc(na)}</td><td>${esc(l.assigned_ba||'')}</td>
+    <td><button class="sm" onclick="openFu(${l.id})">+ Follow-up</button> <button class="sm" onclick="matchLenders(${l.id})">Match lenders</button> <button class="sm" onclick="openDocs(${l.id})">Documents</button> <button class="sm" onclick="openCalls(${l.id})">Calls</button></td></tr>`}).join('')||'<tr><td colspan="8" style="color:var(--mut)">No leads match.</td></tr>';
+}
+function openFu(id){
+  curLead=id;const d=new Date(Date.now()+864e5);d.setHours(11,0,0,0);
+  $('dwhen').value=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,16);
+  $('dnote').value='';$('dmsg').textContent='';
+  const l=D.leads.find(x=>x.id===id);$('dtitle').textContent='Follow-up: '+(l?.borrower?.name||'#'+id);
+  dlg.showModal();
+}
+async function saveFu(){
+  const ch=$('dch').value,when=$('dwhen').value;
+  if(!when){$('dmsg').textContent='Pick a date and time.';return}
+  if(['whatsapp','call','sms'].includes(ch)){
+    const c=D.consent[curLead+'|'+ch];
+    if(c&&(c.opted_out_at||c.consented===false)){$('dmsg').textContent='Customer opted out of this channel. Choose another.';return}
+    if(!c&&!confirm('No consent recorded for '+ch+'. Save anyway?'))return;
+  }
+  const {data:{user}}=await sb.auth.getUser();
+  const due=new Date(when).toISOString(),note=$('dnote').value.trim();
+  const r1=await sb.from('lead_followups').insert({lead_id:curLead,owner_email:user?.email,due_at:due,channel:ch,note,created_by:user?.email});
+  if(r1.error){$('dmsg').textContent=r1.error.message;return}
+  await sb.from('leads').update({next_action:note||('Follow up by '+ch),next_action_due:due}).eq('id',curLead);
+  dlg.close();load();
+}
+async function doneFu(id,leadId){
+  const now=new Date().toISOString();
+  await sb.from('lead_followups').update({status:'done',completed_at:now}).eq('id',id);
+  await sb.from('leads').update({last_contacted_at:now}).eq('id',leadId);
+  load();
+}
+function lenderCard(r,tone){
+  const t=r.indicative_terms||{};
+  const li=a=>(a||[]).map(x=>`<li>${esc(x)}</li>`).join('');
+  return `<div class="card" style="margin:8px 0"><b>${esc(r.lender)}</b> <span class="b ${tone==='bad'?'COLD':'WARM'}">${r.score}%</span>
+  ${r.reasons.length?`<div class="k" style="margin-top:6px">Why it fits</div><ul style="margin:2px 0 0 16px;padding:0">${li(r.reasons)}</ul>`:''}
+  ${r.rejection_risks.length?`<div class="k over" style="margin-top:6px">Rejection risks</div><ul style="margin:2px 0 0 16px;padding:0">${li(r.rejection_risks)}</ul>`:''}
+  ${r.missing_conditions.length?`<div class="k" style="margin-top:6px">Still needed</div><ul style="margin:2px 0 0 16px;padding:0">${li(r.missing_conditions)}</ul>`:''}
+  <div class="k" style="margin-top:6px">Indicative terms</div>
+  <div style="font-size:12px">${[t.roi_range?'ROI '+esc(t.roi_range):null,t.processing_fee_pct!=null?'Fee '+t.processing_fee_pct+'%':null,t.max_tenure_months?'Up to '+t.max_tenure_months+' months':null,t.indicative_emi_at_lowest_roi?'EMI '+inr(t.indicative_emi_at_lowest_roi)+(t.indicative_emi_at_highest_roi&&t.indicative_emi_at_highest_roi!==t.indicative_emi_at_lowest_roi?' – '+inr(t.indicative_emi_at_highest_roi):''):null].filter(Boolean).join(' · ')||'Not entered'}</div>
+  ${r.data_may_be_stale?'<div class="dup">Lender data not verified in the last 90 days: re-confirm before quoting.</div>':''}</div>`;
+}
+async function matchLenders(id){
+  const l=D.leads.find(x=>x.id===id);
+  $('mtitle').textContent='Lender match: '+(l?.borrower?.name||'#'+id);
+  $('mbody').innerHTML='<span style="color:var(--mut)">Matching…</span>';mdlg.showModal();
+  const {data,error}=await sb.functions.invoke('lender-match',{body:{lead_id:id}});
+  if(error||!data){$('mbody').innerHTML='<span class="over">Error: '+esc(error?.message||'no response')+'</span>';return}
+  if(!data.ok){$('mbody').innerHTML='<span class="over">'+esc(data.error||'Failed')+'</span>';return}
+  if(!data.criteria_count){$('mbody').innerHTML=`<p>${esc(data.message)}</p><p class="dup">${esc(data.disclaimer)}</p>`;return}
+  const p=data.profile,g=data.generic_estimate;
+  let h=`<div style="font-size:12px;color:var(--mut)">${esc(p.loan_type)} · ${p.amount?inr(p.amount):'amount ?'} · income ${p.monthly_income?inr(p.monthly_income)+'/mo':'?'} · age ${p.age??'?'} · score ${p.cibil??'?'} · ${esc(p.employment||'employment ?')}</div>`;
+  if(g&&g.final_eligible)h+=`<div class="card" style="margin:8px 0;font-size:12px">General estimate: eligible about ${inr(g.final_eligible)}${g.proposed_emi?', EMI '+inr(g.proposed_emi):''}</div>`;
+  h+=data.best?'<h2>Best match</h2>'+lenderCard(data.best):'<p>No lender passes all entered criteria.</p>';
+  if(data.alternatives.length)h+='<h2>Alternatives</h2>'+data.alternatives.map(r=>lenderCard(r)).join('');
+  if(data.unlikely.length)h+='<h2>Unlikely</h2>'+data.unlikely.map(r=>lenderCard(r,'bad')).join('');
+  if(data.missing_information.length)h+='<div class="k" style="margin-top:8px">Missing information overall</div><div style="font-size:12px">'+data.missing_information.map(esc).join('; ')+'</div>';
+  h+=`<p class="dup" style="margin-top:10px">${esc(data.disclaimer)}</p>`;
+  $('mbody').innerHTML=h;
+}
+const mdlg=$('mdlg'),ddlg=$('ddlg'),cdlg=$('cdlg');
+let curCallLead=null;
+async function openCalls(id){
+  curCallLead=id;const l=D.leads.find(x=>x.id===id);
+  $('ctitle').textContent='Calls: '+(l?.borrower?.name||'#'+id);
+  $('cbody').innerHTML='<span style="color:var(--mut)">Loading…</span>';cdlg.showModal();
+  const [c,logs]=await Promise.all([
+    sb.from('lead_consent').select('*').eq('lead_id',id).eq('channel','call').maybeSingle(),
+    sb.from('call_logs').select('*').eq('lead_id',id).order('created_at',{ascending:false}).limit(10)
+  ]);
+  const k=c.data,now=Date.now();
+  const valid=k&&k.consented&&!k.opted_out_at&&(!k.valid_until||new Date(k.valid_until)>now);
+  let h=`<div class="card" style="margin:6px 0"><div class="k">Call consent</div><b class="${valid?'':'over'}">${valid?'Valid':k?.opted_out_at?'Opted out':k?'Expired or withdrawn':'Not recorded'}</b>
+    ${k?`<div class="mut" style="font-size:12px">${esc(k.source||'')} · ${new Date(k.consented_at).toLocaleDateString('en-IN')}${k.valid_until?' · valid until '+new Date(k.valid_until).toLocaleDateString('en-IN'):''}</div>`:''}</div>`;
+  if(!k?.opted_out_at){
+    h+=`<div class="k" style="margin-top:8px">Record that the customer asked for a call</div>
+    <div class="row"><select id="cs"><option>WhatsApp message</option><option>Website form</option><option>Phone call</option><option>In person</option></select><select id="cv"><option value="7">Valid 7 days (enquiry)</option><option value="30">Valid 30 days (explicit consent)</option></select></div>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:12px"><input type="checkbox" id="cok" style="flex:none;min-width:0;width:auto;margin-top:3px"> The customer agreed to receive a call from Solitaire Finz Mart, including from an AI assistant that will say it is an AI.</label>
+    <div class="row"><button onclick="saveCallConsent()">Save consent</button></div><div class="msg" id="cmsg"></div>`;
+  }
+  h+='<h2>Call history</h2>';
+  h+=(logs.data||[]).length?logs.data.map(x=>`<div class="fu" style="display:block"><b>${esc(x.status)}</b> · ${new Date(x.created_at).toLocaleString('en-IN')}${x.duration_sec?' · '+x.duration_sec+'s':''}${x.language?' · '+esc(x.language):''}${x.interest_level?' · interest '+esc(x.interest_level):''}${x.handover_requested?' · <span class="over">wants a person</span>':''}${x.opted_out?' · <span class="over">opted out</span>':''}<div style="font-size:12px">${esc(x.summary||'')}</div></div>`).join(''):'<span style="color:var(--mut)">No calls yet.</span>';
+  $('cbody').innerHTML=h;
+}
+async function saveCallConsent(){
+  if(!$('cok').checked){$('cmsg').textContent='Tick the box to confirm consent.';return}
+  const {data:{user}}=await sb.auth.getUser();
+  const days=Number($('cv').value);
+  const o={lead_id:curCallLead,channel:'call',consented:true,source:$('cs').value,consented_at:new Date().toISOString(),opted_out_at:null,valid_until:new Date(Date.now()+days*864e5).toISOString(),consent_wording_version:'v1-draft',recorded_by:user?.email};
+  const {error}=await sb.from('lead_consent').upsert(o,{onConflict:'lead_id,channel'});
+  if(error){$('cmsg').textContent=error.message;return}
+  openCalls(curCallLead);
+}
+let curDocLead=null;
+async function openDocs(id){
+  curDocLead=id;
+  const l=D.leads.find(x=>x.id===id);
+  $('dtitle2').textContent='Documents: '+(l?.borrower?.name||'#'+id);
+  $('dbody').innerHTML='<span style="color:var(--mut)">Loading…</span>';ddlg.showModal();
+  const empRaw=String(l?.borrower?.employment||'');
+  const emp=/salar/i.test(empRaw)?'salaried':/self|business/i.test(empRaw)?'self_employed':null;
+  const [ck,ins,docs]=await Promise.all([
+    sb.from('document_checklist_items').select('*').eq('loan_type',l.loan_type).eq('active',true).order('display_order'),
+    sb.from('ai_document_insights').select('*').eq('lead_id',id).order('created_at',{ascending:false}),
+    sb.from('lead_documents').select('id,file_name,created_at').eq('lead_id',id)
+  ]);
+  const I=ins.data||[],fn={};(docs.data||[]).forEach(d=>fn[d.id]=d.file_name);
+  const items=(ck.data||[]).filter(it=>it.applies_to==='all'||it.applies_to===emp||emp===null);
+  let miss=0;
+  const rows=items.map(it=>{
+    const m=I.filter(i=>i.document_type===it.doc_type);
+    let st,cls;
+    if(m.some(i=>i.staff_status==='verified')){st='Verified by staff';cls=''}
+    else if(m.some(i=>!i.staff_status&&i.verification_status==='COMPLETED')){st='Received (AI read, not yet staff-verified)';cls=''}
+    else if(m.length){st='Needs review / re-submission';cls='dup'}
+    else{st=it.required?'Missing':'Optional, not received';cls=it.required?'over':'';if(it.required)miss++}
+    const cond=it.applies_to!=='all'&&emp===null?` <span style="color:var(--mut)">(if ${it.applies_to.replace('_','-')})</span>`:'';
+    return `<tr><td>${esc(it.label)}${cond}${it.required?'':' <span style="color:var(--mut)">(optional)</span>'}</td><td class="${cls}">${st}</td></tr>`;
+  }).join('');
+  let h=`<div style="font-size:12px;color:var(--mut)">${esc(l.loan_type||'')} · ${emp?emp.replace('_','-'):'employment type unknown'}</div>`;
+  h+=items.length?`<table style="min-width:0;margin:8px 0"><tbody>${rows}</tbody></table>`:'<p style="color:var(--mut)">No checklist defined for this loan type.</p>';
+  h+=`<button class="sm" onclick="requestDocs()" ${miss?'':'disabled'}>Request ${miss} missing on WhatsApp</button><div class="msg" id="rqmsg"></div>`;
+  h+='<h2>Uploaded documents</h2><div class="dup" style="margin-bottom:6px">AI reading extracts text only. It does not prove a document is genuine. Staff verification is a manual check.</div>';
+  if(!I.length)h+='<span style="color:var(--mut)">No analysed documents visible (AI analysis is visible to owner, manager, credit, legal and technical roles).</span>';
+  h+=I.map(i=>{
+    const flags=(i.risk_flags||[]).map(f=>`<div class="over" style="font-size:12px">⚠ ${esc(f)}</div>`).join('');
+    return `<div class="fu" style="display:block"><b>${esc(i.document_type||'Unclassified')}</b> <span style="color:var(--mut)">${esc(fn[i.document_id]||'')}</span>
+    <div style="font-size:12px">${esc(i.ai_summary||'')}</div>
+    <div style="font-size:11px;color:var(--mut)">AI status: ${esc(i.verification_status||'')}${i.classification_confidence!=null?' · confidence '+Math.round(i.classification_confidence*100)+'%':''}${i.expiry_status&&i.expiry_status!=='not_applicable'?' · expiry: '+esc(i.expiry_status):''}</div>${flags}
+    <div style="font-size:12px;margin-top:4px">Staff: <b>${esc((i.staff_status||'not reviewed').replace('_',' '))}</b>${i.staff_note?' · '+esc(i.staff_note):''}${i.staff_by?' <span style="color:var(--mut)">('+esc(i.staff_by)+')</span>':''}</div>
+    <div style="margin-top:4px"><button class="sm" onclick="reviewDoc('${i.id}','verified')">Verify</button> <button class="sm" onclick="reviewDoc('${i.id}','needs_resubmission')">Ask resubmit</button> <button class="sm" onclick="reviewDoc('${i.id}','rejected')">Reject</button></div></div>`;
+  }).join('');
+  $('dbody').innerHTML=h;
+}
+async function reviewDoc(insightId,status){
+  let note=null;
+  if(status!=='verified'){note=prompt('Reason / note (shown to staff):','');if(note===null)return}
+  const {error}=await sb.rpc('set_document_review',{p_insight_id:insightId,p_status:status,p_note:note||null});
+  if(error){alert(error.message);return}
+  openDocs(curDocLead);
+}
+async function requestDocs(){
+  $('rqmsg').textContent='Drafting…';
+  const {data,error}=await sb.functions.invoke('ai-followup-engine',{body:{lead_id:curDocLead}});
+  if(error){$('rqmsg').textContent='Error: '+error.message;return}
+  if(!data.ok){$('rqmsg').textContent=data.error||'Failed';return}
+  $('rqmsg').textContent=data.drafted?'Draft created. Approve it in "AI actions awaiting approval" to send.':(data.note||'Nothing drafted.');
+  load();
+}
+async function scan(){
+  $('scanmsg').textContent='Scanning…';
+  const {data,error}=await sb.functions.invoke('ai-followup-engine',{body:{}});
+  $('scanmsg').textContent=error?('Error: '+error.message):`Done: ${data.drafted} drafted, ${data.optouts_recorded} opt-outs recorded, ${data.skipped_opted_out} skipped (opted out).`;
+  load();
+}
+async function decide(id,status){
+  const {data:{user}}=await sb.auth.getUser();
+  const {error}=await sb.from('ai_followup_actions').update({status,decided_by:user?.email,decided_at:new Date().toISOString()}).eq('id',id);
+  if(error){alert(error.message);return}
+  if(status==='approved'){
+    const r=await sb.functions.invoke('ai-followup-send',{body:{action_id:id}});
+    if(r.error)alert('Send error: '+r.error.message);
+    else if(r.data&&!r.data.ok)alert('Not sent: '+r.data.error);
+    else $('scanmsg').textContent='Sent via '+r.data.via+'.';
+  }
+  load();
+}
+const dlg=$('dlg');
+sb.auth.onAuthStateChange((e)=>{if(e==='SIGNED_OUT')init()});
+init();
+</script>
+</body>
+</html>
