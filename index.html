@@ -1028,6 +1028,7 @@
       <button data-tab="ai-risk"><i class="fas fa-shield-alt"></i> AI Risk</button>
       <button data-tab="ai-docs"><i class="fas fa-robot"></i> AI Docs</button>
       <button data-tab="credit-ai"><i class="fas fa-brain"></i> Credit AI</button>
+      <button data-link="files/index.html"><i class="fas fa-bullseye"></i> AI Sales</button>
     </div>
 
     <!-- CONTENT -->
@@ -3613,6 +3614,7 @@
       // ================================================================
       document.querySelectorAll('.tabs button').forEach(function(btn) {
         btn.addEventListener('click', function() {
+          if (this.dataset.link) { window.location.href = this.dataset.link; return; }
           document.querySelectorAll('.tabs button').forEach(function(b) { b.classList.remove('active'); });
           this.classList.add('active');
           const tab = this.dataset.tab;
